@@ -409,7 +409,7 @@ func TestSlowDestinationDoesNotBlockOthers(t *testing.T) {
 		}
 		<-release
 		slowNow.Add(-1)
-	}), map[string]any{"max_concurrency": 4})
+	}), map[string]any{"max_concurrency": 1000}) // capped at a quarter of the 16 slots
 	g.destination(fast, server(t, func(http.ResponseWriter, *http.Request) { fastCalls.Add(1) }), nil)
 
 	for i := range 40 { // older than the fast ones and enough to fill every slot
@@ -434,7 +434,7 @@ func TestExpiredLeaseIsReclaimedAndFenced(t *testing.T) {
 	_, a := g.send(src, "evt-1", "{}")
 
 	claim := func(lease time.Duration) []store.Job {
-		jobs, err := g.db.Claim(ctx, 10, nil, lease)
+		jobs, err := g.db.Claim(ctx, 10, 10, nil, lease)
 		must(t, err)
 		return jobs
 	}
@@ -453,6 +453,25 @@ func TestExpiredLeaseIsReclaimedAndFenced(t *testing.T) {
 	must(t, g.db.Finish(ctx, second[0], store.Result{Status: "delivered", StartedAt: time.Now()}))
 	if d := g.event(a.EventID).Deliveries[0]; d.Status != "delivered" || len(d.Attempts) != 2 {
 		t.Fatalf("got %+v", d)
+	}
+}
+
+// A worker repeats Finish when the answer is lost. If an admin replays the delivery in
+// between, the repeated call must not cancel the replay.
+func TestRepeatedFinishDoesNotUndoReplay(t *testing.T) {
+	g := start(t)
+	ctx := t.Context()
+	src := g.source()
+	g.destination(src, "http://127.0.0.1:1", nil)
+	_, a := g.send(src, "evt-1", "{}")
+	jobs, err := g.db.Claim(ctx, 1, 1, nil, time.Minute)
+	must(t, err)
+	result := store.Result{Status: "dead", StartedAt: time.Now()}
+	must(t, g.db.Finish(ctx, jobs[0], result))
+	must(t, g.db.Replay(ctx, jobs[0].DeliveryID))
+	must(t, g.db.Finish(ctx, jobs[0], result))
+	if d := g.event(a.EventID).Deliveries[0]; d.Status != "pending" {
+		t.Fatalf("the replay was lost: %+v", d)
 	}
 }
 

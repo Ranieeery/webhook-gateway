@@ -79,8 +79,8 @@ func TestMercadoPago(t *testing.T) {
 		return r
 	}
 	const body = `{"id":12345,"type":"payment","data":{"id":"ABC9"}}`
-	check(t, MercadoPago, secret, build("ABC9", "ABC9", body), "12345", true)
-	check(t, MercadoPago, secret, build("abc9", "ABC9", body), "12345", true)
+	check(t, MercadoPago, secret, build("ABC9", "ABC9", body), "ABC9:12345", true)
+	check(t, MercadoPago, secret, build("abc9", "ABC9", body), "ABC9:12345", true)
 	check(t, MercadoPago, secret, build("ABC9", "ABC8", body), "", false)
 	check(t, MercadoPago, secret, build("ABC9", "ABC9", `{"id":1,"data":{"id":"OTHER"}}`), "", false)
 	check(t, MercadoPago, "wrong", build("ABC9", "ABC9", body), "", false)

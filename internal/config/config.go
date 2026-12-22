@@ -14,6 +14,8 @@ import (
 // The lease must outlive it, otherwise a slow request could be claimed twice.
 const MaxDeliveryTimeout = 30 * time.Second
 
+const maxBodyLimit = 10 << 20
+
 type Config struct {
 	DatabaseURL string
 	DBMaxConns  int
@@ -71,6 +73,12 @@ func Load() (Config, error) {
 	}
 	if c.Lease < MaxDeliveryTimeout+5*time.Second {
 		l.fail("LEASE must be at least %s", MaxDeliveryTimeout+5*time.Second)
+	}
+	if c.ShutdownTimeout <= MaxDeliveryTimeout {
+		l.fail("SHUTDOWN_TIMEOUT must be longer than %s", MaxDeliveryTimeout)
+	}
+	if c.MaxBodyBytes > maxBodyLimit {
+		l.fail("MAX_BODY_BYTES must not exceed %d", maxBodyLimit)
 	}
 	if c.RetryMax < c.RetryBase {
 		l.fail("RETRY_MAX must not be smaller than RETRY_BASE")

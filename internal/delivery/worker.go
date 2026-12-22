@@ -26,6 +26,7 @@ const (
 	responseDrain   = 64 << 10 // read this much so the connection can be reused
 	claimGap        = 5 * time.Millisecond
 	backlogInterval = 5 * time.Second
+	claimTimeout    = 3 * time.Second // a dead connection must not stop the only claim loop
 )
 
 type Options struct {
@@ -100,7 +101,11 @@ func (w *Worker) claim(ctx, sendCtx context.Context) error {
 		return nil
 	}
 	leasedAt := time.Now()
-	jobs, err := w.store.Claim(ctx, free, busy, w.opts.Lease)
+	claimCtx, cancel := context.WithTimeout(ctx, claimTimeout)
+	defer cancel()
+	// No destination may use more than a quarter of the worker.
+	quota := max(w.opts.Concurrency/4, 1)
+	jobs, err := w.store.Claim(claimCtx, free, quota, busy, w.opts.Lease)
 	if err != nil {
 		return err
 	}
@@ -116,6 +121,9 @@ func (w *Worker) claim(ctx, sendCtx context.Context) error {
 		w.wg.Go(func() {
 			defer w.release(j.DestinationID)
 			result := w.attempt(sendCtx, j)
+			if sendCtx.Err() != nil && result.Status != "delivered" {
+				return // cut short by the shutdown, which says nothing about the destination
+			}
 			w.finish(sendCtx, j, result, leasedAt.Add(w.opts.Lease))
 		})
 	}

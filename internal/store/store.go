@@ -39,6 +39,7 @@ func Open(ctx context.Context, url string, maxConns int) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{pool: pool}
+	s.events.weigh = func(e NewEvent) int { return len(e.Body) }
 	s.events.flush, s.events.size, s.events.flushers = s.insertEvents, 100, 4
 	s.results.flush, s.results.size, s.results.flushers = s.finishAll, 100, 4
 	return s, nil
@@ -149,12 +150,17 @@ type NewEvent struct {
 type Stored struct {
 	ID        uuid.UUID
 	Duplicate bool
+	err       error // the original of a repeated event could not be read
 }
 
 // InsertEvent stores the event and one delivery per destination atomically. A repeated
 // event returns the ID of the original one. Concurrent calls share a statement.
 func (s *Store) InsertEvent(ctx context.Context, e NewEvent) (Stored, error) {
-	return s.events.do(ctx, e)
+	stored, err := s.events.do(ctx, e)
+	if err == nil {
+		err = stored.err
+	}
+	return stored, err
 }
 
 func (s *Store) insertEvents(ctx context.Context, events []NewEvent) ([]Stored, error) {
@@ -189,17 +195,45 @@ func (s *Store) insertEvents(ctx context.Context, events []NewEvent) ([]Stored, 
 		isNew[id] = true
 	}
 	for i, id := range ids {
-		if stored[i] = (Stored{ID: id}); isNew[id] {
-			continue
-		}
-		stored[i].Duplicate = true
-		err := s.pool.QueryRow(ctx, `SELECT id FROM events WHERE source_id = $1 AND external_id = $2`,
-			sources[i], externalIDs[i]).Scan(&stored[i].ID)
-		if err != nil {
-			return nil, err
-		}
+		stored[i] = Stored{ID: id, Duplicate: !isNew[id]}
+	}
+	if len(inserted) < n {
+		s.findOriginals(ctx, stored, sources, externalIDs)
 	}
 	return stored, nil
+}
+
+// findOriginals fills the IDs of the repeated events. The new ones are committed by now,
+// so a failure here is reported only to the callers that sent repeated events.
+func (s *Store) findOriginals(ctx context.Context, stored []Stored, sources []uuid.UUID, externalIDs []string) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT e.id, e.source_id, e.external_id
+		FROM unnest($1::uuid[], $2::text[]) AS sent (source_id, external_id)
+		JOIN events e USING (source_id, external_id)`, sources, externalIDs)
+	type key struct {
+		source   uuid.UUID
+		external string
+	}
+	originals := map[key]uuid.UUID{}
+	if err == nil {
+		var id uuid.UUID
+		var k key
+		_, err = pgx.ForEachRow(rows, []any{&id, &k.source, &k.external}, func() error {
+			originals[k] = id
+			return nil
+		})
+	}
+	for i := range stored {
+		if !stored[i].Duplicate {
+			continue
+		}
+		id, ok := originals[key{sources[i], externalIDs[i]}]
+		if stored[i].ID = id; err != nil {
+			stored[i].err = err
+		} else if !ok {
+			stored[i].err = ErrNotFound
+		}
+	}
 }
 
 // Job is a claimed delivery with everything needed to send it.
@@ -220,8 +254,9 @@ type Job struct {
 
 // Claim leases up to limit due deliveries. busy holds how many requests this worker has
 // in flight per destination: a slow destination fills only its own quota and never takes
-// the slots of the others.
-func (s *Store) Claim(ctx context.Context, limit int, busy map[uuid.UUID]int, lease time.Duration) ([]Job, error) {
+// the slots of the others. quota caps max_concurrency, so that a large value cannot take
+// the whole worker.
+func (s *Store) Claim(ctx context.Context, limit, quota int, busy map[uuid.UUID]int, lease time.Duration) ([]Job, error) {
 	ids := make([]uuid.UUID, 0, len(busy))
 	counts := make([]int, 0, len(busy))
 	for id, n := range busy {
@@ -237,7 +272,7 @@ func (s *Store) Claim(ctx context.Context, limit int, busy map[uuid.UUID]int, le
 				SELECT dl.id FROM deliveries dl
 				WHERE dl.destination_id = dst.id AND dl.status = 'pending' AND dl.next_attempt_at <= now()
 				ORDER BY dl.next_attempt_at
-				LIMIT greatest(dst.max_concurrency - coalesce(busy.n, 0), 0)
+				LIMIT least($3, greatest(least(dst.max_concurrency, $5) - coalesce(busy.n, 0), 0))
 				FOR UPDATE SKIP LOCKED
 			) due
 			WHERE dst.enabled
@@ -251,7 +286,7 @@ func (s *Store) Claim(ctx context.Context, limit int, busy map[uuid.UUID]int, le
 		RETURNING d.id AS delivery_id, d.destination_id, d.event_id, d.attempts AS attempt,
 			d.attempts - d.attempts_base AS round_attempt, dst.max_attempts, dst.url, dst.secret,
 			dst.timeout_ms, e.content_type, e.body, e.received_at`,
-		ids, counts, limit, lease))
+		ids, counts, limit, lease, quota))
 }
 
 type Result struct {
@@ -300,6 +335,8 @@ func (s *Store) finishAll(ctx context.Context, all []finished) ([]struct{}, erro
 				finished_at = CASE WHEN r.status = 'pending' THEN NULL ELSE now() END
 			FROM result r
 			WHERE d.id = r.id AND d.attempts = r.number AND d.status = 'pending'
+				-- Already recorded: this is a repeated call, and a replay may have come between.
+				AND NOT EXISTS (SELECT FROM attempts a WHERE a.delivery_id = r.id AND a.number = r.number)
 		)
 		INSERT INTO attempts (delivery_id, number, started_at, duration_ms, status_code, error, response)
 		SELECT id, number, started_at, duration_ms, NULLIF(status_code, 0), NULLIF(error, ''), NULLIF(response, '')

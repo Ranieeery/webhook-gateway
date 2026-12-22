@@ -135,7 +135,12 @@ func verifyMercadoPago(secret string, r Request) (string, error) {
 	if id := body.Data.ID.String(); id != "" && !strings.EqualFold(id, dataID) {
 		return "", errors.New("data.id in the body differs from the signed one")
 	}
-	return body.ID.String(), nil
+	// The body ID is not signed either. Tying it to the signed resource keeps a captured
+	// request from claiming the ID of someone else's event.
+	if id := body.ID.String(); id != "" {
+		return dataID + ":" + id, nil
+	}
+	return "", nil
 }
 
 // Asaas sends a shared token instead of a signature.
