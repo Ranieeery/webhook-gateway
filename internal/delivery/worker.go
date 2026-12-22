@@ -53,7 +53,7 @@ type Worker struct {
 
 func New(s *store.Store, box *secretbox.Box, o Options) *Worker {
 	return &Worker{
-		store: s, box: box, opts: o, client: newClient(o.AllowPrivate),
+		store: s, box: box, opts: o, client: newClient(o.AllowPrivate, o.Concurrency),
 		busy: map[uuid.UUID]int{}, freed: make(chan struct{}, 1),
 	}
 }

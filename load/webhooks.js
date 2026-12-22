@@ -35,8 +35,7 @@ export const options = {
       executor: 'ramping-arrival-rate',
       startRate: AVERAGE,
       timeUnit: '1s',
-      preAllocatedVUs: 300,
-      maxVUs: 1000,
+      preAllocatedVUs: 1000, // creating VUs during the test drops iterations
       stages: profiles[__ENV.PROFILE || 'average'],
     },
   },
@@ -60,7 +59,7 @@ export function setup() {
   for (let i = 0; i < DESTINATIONS; i++) {
     const source = http.post(`${ADMIN}/v1/sources`, JSON.stringify({ name: `load-${i}` }), admin).json();
     const res = http.post(`${ADMIN}/v1/destinations`, JSON.stringify({
-      source_id: source.id, url: `${SINK}/hook?delay=${DELAY}`, max_concurrency: 64,
+      source_id: source.id, url: `${SINK}/hook?delay=${DELAY}`, max_concurrency: 128,
     }), admin);
     if (res.status !== 201) throw new Error(`setup failed: ${res.status} ${res.body}`);
     sources.push({ path: source.path, secret: source.secret });

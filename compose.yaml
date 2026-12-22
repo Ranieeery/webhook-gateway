@@ -6,19 +6,21 @@ services:
   postgres:
     image: postgres:18-alpine
     # Durability stays on (fsync and synchronous_commit): an acknowledged event is on disk.
-    command: postgres -c shared_buffers=512MB -c max_wal_size=4GB
+    command: postgres -c shared_buffers=512MB -c max_wal_size=4GB -c shared_preload_libraries=pg_stat_statements
     environment:
       POSTGRES_USER: gateway
       POSTGRES_PASSWORD: gateway
     volumes: [pgdata:/var/lib/postgresql]
     healthcheck:
-      test: pg_isready -U gateway
+      # Over TCP: the temporary server of the first start only listens on a socket.
+      test: pg_isready -U gateway -h 127.0.0.1
       interval: 2s
       retries: 20
     cpus: 2
 
   gateway:
     build: .
+    restart: on-failure
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -28,14 +30,14 @@ services:
       ALLOW_PRIVATE_DESTINATIONS: "true" # the sink lives in the private network
       LEASE: 35s
       DB_MAX_CONNS: ${DB_MAX_CONNS:-20}
-      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-128}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-512}
     ports: ["127.0.0.1:8080:8080", "127.0.0.1:8081:8081"]
     cpus: 2
 
   sink:
     build: { context: ., target: sink }
     ports: ["127.0.0.1:9090:9090"]
-    cpus: 0.5
+    cpus: 1
 
   k6:
     image: grafana/k6:2.4.0

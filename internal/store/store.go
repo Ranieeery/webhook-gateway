@@ -31,6 +31,9 @@ func Open(ctx context.Context, url string, maxConns int) (*Store, error) {
 		return nil, err
 	}
 	cfg.MaxConns = int32(maxConns)
+	// Every query here touches few rows. The planner overestimates Claim, and compiling it
+	// took about 30ms of a query that runs in 2ms.
+	cfg.ConnConfig.RuntimeParams["jit"] = "off"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err

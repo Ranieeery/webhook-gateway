@@ -38,7 +38,7 @@ func isPublic(ip netip.Addr) bool {
 // newClient builds the client used to call destinations. Destination URLs are user input,
 // so unless allowPrivate is set it refuses addresses of the internal network. The check
 // runs on the resolved IP, right before connecting, which also covers DNS rebinding.
-func newClient(allowPrivate bool) *http.Client {
+func newClient(allowPrivate bool, concurrency int) *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	if !allowPrivate {
 		dialer.Control = func(_, address string, _ syscall.RawConn) error {
@@ -56,8 +56,10 @@ func newClient(allowPrivate bool) *http.Client {
 		Transport: &http.Transport{
 			DialContext:         dialer.DialContext,
 			TLSHandshakeTimeout: 10 * time.Second,
-			MaxIdleConns:        1000,
-			MaxIdleConnsPerHost: 100,
+			// Below the concurrency, busy hosts would have connections closed and reopened
+			// all the time. That once took 66% of the gateway CPU in a load test.
+			MaxIdleConns:        2 * concurrency,
+			MaxIdleConnsPerHost: concurrency,
 			IdleConnTimeout:     90 * time.Second,
 			DisableCompression:  true,
 			ForceAttemptHTTP2:   true,

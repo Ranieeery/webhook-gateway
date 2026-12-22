@@ -48,7 +48,7 @@ func Load() (Config, error) {
 		AdminAddr:           l.str("ADMIN_ADDR", ":8081"),
 		Role:                l.str("ROLE", "all"),
 		MaxBodyBytes:        int64(l.integer("MAX_BODY_BYTES", 1<<20)),
-		WorkerConcurrency:   l.integer("WORKER_CONCURRENCY", 128),
+		WorkerConcurrency:   l.integer("WORKER_CONCURRENCY", 512),
 		PollInterval:        l.duration("POLL_INTERVAL", 100*time.Millisecond),
 		Lease:               l.duration("LEASE", 45*time.Second),
 		RetryBase:           l.duration("RETRY_BASE", 5*time.Second),
