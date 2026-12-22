@@ -19,7 +19,11 @@ var migrations embed.FS
 
 var ErrNotFound = errors.New("not found")
 
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool    *pgxpool.Pool
+	events  batcher[NewEvent, Stored]
+	results batcher[finished, struct{}]
+}
 
 func Open(ctx context.Context, url string, maxConns int) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
@@ -31,7 +35,10 @@ func Open(ctx context.Context, url string, maxConns int) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{pool: pool}, nil
+	s := &Store{pool: pool}
+	s.events.flush, s.events.size, s.events.flushers = s.insertEvents, 100, 4
+	s.results.flush, s.results.size, s.results.flushers = s.finishAll, 100, 4
+	return s, nil
 }
 
 func (s *Store) Close()                         { s.pool.Close() }
@@ -136,29 +143,60 @@ type NewEvent struct {
 	Body        []byte
 }
 
-// InsertEvent stores the event and one delivery per destination in a single statement,
-// hence atomically. A repeated event returns the ID of the original one.
-func (s *Store) InsertEvent(ctx context.Context, e NewEvent) (id uuid.UUID, duplicate bool, err error) {
-	id = uuid.NewV7()
-	var inserted int
-	err = s.pool.QueryRow(ctx, `
+type Stored struct {
+	ID        uuid.UUID
+	Duplicate bool
+}
+
+// InsertEvent stores the event and one delivery per destination atomically. A repeated
+// event returns the ID of the original one. Concurrent calls share a statement.
+func (s *Store) InsertEvent(ctx context.Context, e NewEvent) (Stored, error) {
+	return s.events.do(ctx, e)
+}
+
+func (s *Store) insertEvents(ctx context.Context, events []NewEvent) ([]Stored, error) {
+	n := len(events)
+	stored := make([]Stored, n)
+	ids, sources := make([]uuid.UUID, n), make([]uuid.UUID, n)
+	externalIDs, contentTypes, bodies := make([]string, n), make([]string, n), make([][]byte, n)
+	for i, e := range events {
+		ids[i], sources[i] = uuid.NewV7(), e.SourceID
+		externalIDs[i], contentTypes[i], bodies[i] = e.ExternalID, e.ContentType, e.Body
+	}
+	// The order avoids deadlocks between batches that share repeated events.
+	inserted, err := allValues[uuid.UUID](s.pool.Query(ctx, `
 		WITH event AS (
 			INSERT INTO events (id, source_id, external_id, content_type, body)
-			VALUES ($1, $2, NULLIF($3, ''), $4, $5)
+			SELECT id, source_id, NULLIF(external_id, ''), content_type, body
+			FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::bytea[])
+				AS new (id, source_id, external_id, content_type, body)
+			ORDER BY source_id, external_id
 			ON CONFLICT (source_id, external_id) DO NOTHING
-			RETURNING id
+			RETURNING id, source_id
 		), fanout AS (
 			INSERT INTO deliveries (event_id, destination_id)
-			SELECT event.id, d.id FROM event, destinations d WHERE d.source_id = $2
+			SELECT event.id, d.id FROM event JOIN destinations d ON d.source_id = event.source_id
 		)
-		SELECT count(*) FROM event`,
-		id, e.SourceID, e.ExternalID, e.ContentType, e.Body).Scan(&inserted)
-	if err != nil || inserted == 1 {
-		return id, false, err
+		SELECT id FROM event`, ids, sources, externalIDs, contentTypes, bodies))
+	if err != nil {
+		return nil, err
 	}
-	err = s.pool.QueryRow(ctx, `SELECT id FROM events WHERE source_id = $1 AND external_id = $2`,
-		e.SourceID, e.ExternalID).Scan(&id)
-	return id, true, err
+	isNew := make(map[uuid.UUID]bool, len(inserted))
+	for _, id := range inserted {
+		isNew[id] = true
+	}
+	for i, id := range ids {
+		if stored[i] = (Stored{ID: id}); isNew[id] {
+			continue
+		}
+		stored[i].Duplicate = true
+		err := s.pool.QueryRow(ctx, `SELECT id FROM events WHERE source_id = $1 AND external_id = $2`,
+			sources[i], externalIDs[i]).Scan(&stored[i].ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return stored, nil
 }
 
 // Job is a claimed delivery with everything needed to send it.
@@ -223,24 +261,49 @@ type Result struct {
 	Response   string
 }
 
+type finished struct {
+	Job
+	Result
+}
+
 // Finish records the attempt and moves the delivery on. If the lease expired and another
 // worker claimed the delivery, the attempt number no longer matches and only the history
-// is written. Calling it again with the same arguments is safe.
+// is written. Calling it again with the same arguments is safe. Concurrent calls share a
+// statement.
 func (s *Store) Finish(ctx context.Context, j Job, r Result) error {
+	_, err := s.results.do(ctx, finished{j, r})
+	return err
+}
+
+func (s *Store) finishAll(ctx context.Context, all []finished) ([]struct{}, error) {
+	n := len(all)
+	ids, numbers, statuses := make([]uuid.UUID, n), make([]int, n), make([]string, n)
+	retryIn, startedAt, durations := make([]time.Duration, n), make([]time.Time, n), make([]int64, n)
+	codes, errs, responses := make([]int, n), make([]string, n), make([]string, n)
+	for i, f := range all {
+		ids[i], numbers[i], statuses[i] = f.DeliveryID, f.Attempt, f.Status
+		retryIn[i], startedAt[i], durations[i] = f.RetryIn, f.StartedAt, f.Duration.Milliseconds()
+		codes[i], errs[i], responses[i] = f.StatusCode, f.Error, f.Response
+	}
 	_, err := s.pool.Exec(ctx, `
-		WITH moved AS (
-			UPDATE deliveries
-			SET status = $3,
-				next_attempt_at = CASE WHEN $3 = 'pending' THEN now() + $4::interval ELSE next_attempt_at END,
-				finished_at = CASE WHEN $3 = 'pending' THEN NULL ELSE now() END
-			WHERE id = $1 AND attempts = $2 AND status = 'pending'
+		WITH result AS MATERIALIZED (
+			SELECT * FROM unnest($1::uuid[], $2::int[], $3::text[], $4::interval[], $5::timestamptz[],
+				$6::int[], $7::int[], $8::text[], $9::text[])
+				AS r (id, number, status, retry_in, started_at, duration_ms, status_code, error, response)
+		), moved AS (
+			UPDATE deliveries d
+			SET status = r.status,
+				next_attempt_at = CASE WHEN r.status = 'pending' THEN now() + r.retry_in ELSE d.next_attempt_at END,
+				finished_at = CASE WHEN r.status = 'pending' THEN NULL ELSE now() END
+			FROM result r
+			WHERE d.id = r.id AND d.attempts = r.number AND d.status = 'pending'
 		)
 		INSERT INTO attempts (delivery_id, number, started_at, duration_ms, status_code, error, response)
-		VALUES ($1, $2, $5, $6, NULLIF($7, 0), NULLIF($8, ''), NULLIF($9, ''))
+		SELECT id, number, started_at, duration_ms, NULLIF(status_code, 0), NULLIF(error, ''), NULLIF(response, '')
+		FROM result
 		ON CONFLICT DO NOTHING`,
-		j.DeliveryID, j.Attempt, r.Status, r.RetryIn, r.StartedAt, r.Duration.Milliseconds(),
-		r.StatusCode, r.Error, r.Response)
-	return err
+		ids, numbers, statuses, retryIn, startedAt, durations, codes, errs, responses)
+	return make([]struct{}, n), err
 }
 
 type Event struct {
@@ -354,6 +417,13 @@ func all[T any](rows pgx.Rows, err error) ([]T, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByName[T])
+}
+
+func allValues[T any](rows pgx.Rows, err error) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[T])
 }
 
 func one[T any](rows pgx.Rows, err error) (T, error) {

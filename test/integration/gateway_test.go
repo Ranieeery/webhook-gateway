@@ -284,6 +284,43 @@ func TestConcurrentDuplicatesAreStoredOnce(t *testing.T) {
 	}
 }
 
+// Four statements at most run at once, so these writes share batches with each other.
+func TestBatchesKeepResultsApart(t *testing.T) {
+	g := start(t)
+	ctx := t.Context()
+	src := g.source()
+	g.destination(src, "http://127.0.0.1:1", nil)
+
+	const n = 300
+	bodies := make([]string, n)
+	ids := make([]uuid.UUID, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			bodies[i] = fmt.Sprint("body-", i/2) // every external ID is sent twice
+			e := store.NewEvent{SourceID: src.ID, ExternalID: fmt.Sprint(i / 2), ContentType: "text/plain", Body: []byte(bodies[i])}
+			refused := i%50 == 0
+			if refused {
+				e = store.NewEvent{SourceID: uuid.New(), ContentType: "text/plain"} // no such source
+			}
+			s, err := g.db.InsertEvent(ctx, e)
+			if refused != (err != nil) {
+				t.Errorf("event %d: %v", i, err)
+			}
+			ids[i] = s.ID
+		})
+	}
+	wg.Wait()
+	for i, id := range ids {
+		if i%50 == 0 {
+			continue
+		}
+		if got := g.event(id); string(got.Body) != bodies[i] || len(got.Deliveries) != 1 {
+			t.Fatalf("event %d: got body %q, %d deliveries", i, got.Body, len(got.Deliveries))
+		}
+	}
+}
+
 func TestSameIDFromAnotherSourceIsNotADuplicate(t *testing.T) {
 	g := start(t)
 	for _, src := range []endpoint{g.source(), g.source()} {

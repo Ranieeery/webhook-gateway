@@ -95,7 +95,7 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	eventID, duplicate, err := h.store.InsertEvent(ctx, store.NewEvent{
+	stored, err := h.store.InsertEvent(ctx, store.NewEvent{
 		SourceID: id, ExternalID: externalID, ContentType: contentType(r), Body: body,
 	})
 	if err != nil {
@@ -103,10 +103,10 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result = "accepted"
-	if duplicate {
+	if stored.Duplicate {
 		result = "duplicate"
 	}
-	reply(w, http.StatusOK, map[string]any{"event_id": eventID, "duplicate": duplicate})
+	reply(w, http.StatusOK, map[string]any{"event_id": stored.ID, "duplicate": stored.Duplicate})
 }
 
 func (h *Handler) unavailable(w http.ResponseWriter, source uuid.UUID, err error) {
