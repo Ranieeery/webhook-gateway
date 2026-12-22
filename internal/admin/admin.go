@@ -128,7 +128,7 @@ func (a api) createDestination(r *http.Request) (any, error) {
 		TimeoutMS      int       `json:"timeout_ms"`
 		MaxAttempts    int       `json:"max_attempts"`
 		MaxConcurrency int       `json:"max_concurrency"`
-	}{TimeoutMS: 10_000, MaxAttempts: 12, MaxConcurrency: 32}
+	}{TimeoutMS: 10_000, MaxAttempts: 28, MaxConcurrency: 32} // 28 attempts take about 3 days
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}

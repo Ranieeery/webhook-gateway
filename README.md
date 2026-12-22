@@ -75,7 +75,8 @@ read the payment from its API before acting. The formats come from the official 
 and SDKs, and are tested with generated signatures, not yet with real provider traffic.
 
 **Retries.** Anything other than a 2xx is retried with exponential backoff and jitter: 5 s,
-10 s, 20 s and so on, up to 12 attempts over about 2 hours by default. `Retry-After` is
+10 s, 20 s and so on, up to one every 6 hours. By default there are 28 attempts over about
+3 days, and `max_attempts` changes it for each destination. `Retry-After` is
 respected and `410 Gone` stops at once. When the attempts run out, the delivery is `dead`
 and waits for a replay.
 
