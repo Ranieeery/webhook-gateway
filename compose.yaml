@@ -1,0 +1,47 @@
+# Local environment for development and load tests. The keys below are public examples:
+# never reuse them. CPU limits keep the load results comparable between runs.
+name: gateway
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    # Durability stays on (fsync and synchronous_commit): an acknowledged event is on disk.
+    command: postgres -c shared_buffers=512MB -c max_wal_size=4GB
+    environment:
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: pg_isready -U gateway
+      interval: 2s
+      retries: 20
+    cpus: 2
+
+  gateway:
+    build: .
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://gateway:gateway@postgres:5432/gateway?sslmode=disable
+      MASTER_KEY: ZGV2ZWxvcG1lbnQta2V5LW5vdC1mb3ItcHJvZHVjdC4=
+      ADMIN_TOKEN: development-admin-token
+      ALLOW_PRIVATE_DESTINATIONS: "true" # the sink lives in the private network
+      LEASE: 35s
+      DB_MAX_CONNS: ${DB_MAX_CONNS:-20}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-128}
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:8081:8081"]
+    cpus: 2
+
+  sink:
+    build: { context: ., target: sink }
+    ports: ["127.0.0.1:9090:9090"]
+    cpus: 0.5
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    volumes: ["./load:/load:ro"]
+    cpus: 2
+
+volumes:
+  pgdata:
