@@ -139,6 +139,21 @@ go test ./...
 cd spring-boot-starter && mvn verify
 ```
 
+## Dashboard
+
+```sh
+docker compose --profile monitoring up -d --build --wait
+```
+
+Open <http://localhost:3030>. The data source and the dashboard are loaded from
+[`monitoring/`](monitoring), with nothing to configure by hand. After editing the dashboard
+file, run `docker compose restart grafana`.
+
+![Dashboard during a load test, with one destination failing half of the requests](docs/dashboard.png)
+
+The picture shows a 2,500 requests/s spike while another destination failed half of its
+deliveries. The measurements in [Results](#results) were taken without the monitoring stack.
+
 ## Admin API
 
 All `/v1` routes need `Authorization: Bearer <ADMIN_TOKEN>`. Keep port 8081 private.

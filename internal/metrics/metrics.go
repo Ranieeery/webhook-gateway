@@ -48,6 +48,13 @@ var (
 )
 
 func init() {
+	// Counters start at zero instead of missing, so the first increment is not lost by rate().
+	for _, result := range []string{"accepted", "duplicate", "unauthenticated", "unknown_source", "bad_request", "error"} {
+		Ingested.WithLabelValues(result)
+	}
+	for _, status := range []string{"delivered", "pending", "dead"} {
+		Attempts.WithLabelValues(status)
+	}
 	registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 }
 

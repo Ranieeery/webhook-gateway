@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 2s # short, so that a 30 second spike is visible
+
+scrape_configs:
+  - job_name: gateway
+    static_configs:
+      - targets: [gateway:8081]

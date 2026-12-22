@@ -5,3 +5,4 @@ docs
 load
 *.md
 spring-boot-starter
+monitoring

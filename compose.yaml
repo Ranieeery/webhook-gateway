@@ -45,5 +45,38 @@ services:
     volumes: ["./load:/load:ro"]
     cpus: 2
 
+  # docker compose --profile monitoring up -d --wait, then open http://localhost:3030
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    healthcheck:
+      test: wget -qO- http://127.0.0.1:9090/-/ready
+      interval: 2s
+      retries: 20
+    cpus: 0.5
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [monitoring]
+    depends_on:
+      prometheus: { condition: service_healthy }
+    environment: # read only and without login, since it is reachable only from this machine
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gateway.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3030:3000"]
+    healthcheck:
+      test: curl -fsS http://127.0.0.1:3000/api/health
+      interval: 2s
+      retries: 60
+    cpus: 1
+
 volumes:
   pgdata:
