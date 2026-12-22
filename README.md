@@ -149,10 +149,12 @@ Open <http://localhost:3030>. The data source and the dashboard are loaded from
 [`monitoring/`](monitoring), with nothing to configure by hand. After editing the dashboard
 file, run `docker compose restart grafana`.
 
-![Dashboard during a load test, with one destination failing half of the requests](docs/dashboard.png)
+![Dashboard during six minutes of uneven traffic, with one slow and one failing destination](docs/dashboard.png)
 
-The picture shows a 2,500 requests/s spike while another destination failed half of its
-deliveries. The measurements in [Results](#results) were taken without the monitoring stack.
+The picture shows six minutes of uneven traffic, up to 2,200 requests/s. One destination was
+too slow for its load and built a queue of about 1,400 deliveries, while the others kept
+receiving events as they arrived. Another one failed half of its requests, which caused the
+retries. The measurements in [Results](#results) were taken without the monitoring stack.
 
 ## Admin API
 
