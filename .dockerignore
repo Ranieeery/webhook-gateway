@@ -4,3 +4,4 @@ bin
 docs
 load
 *.md
+spring-boot-starter

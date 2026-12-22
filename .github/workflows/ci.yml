@@ -34,9 +34,18 @@ jobs:
           go-version-file: go.mod
       - run: go test -race -count=1 ./test/integration
 
-  image:
+  starter:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - run: docker build .
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17 # the oldest supported version
+          cache: maven
+      - run: docker build -t webhook-gateway:test .
+      - run: mvn -B -ntp verify
+        working-directory: spring-boot-starter
+        env:
+          GATEWAY_IMAGE: webhook-gateway:test

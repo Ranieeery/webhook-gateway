@@ -23,6 +23,10 @@ run in production.
 At least once means that a crash between the delivery and its record sends the event again.
 Consumers must deduplicate by the `webhook-id` header, which never changes for an event.
 
+For Java services, the [Spring Boot starter](spring-boot-starter) does that: it checks the
+signature and records the event in the same transaction as your changes, so each event takes
+effect once in your database.
+
 ## Try it
 
 Requires Docker.
@@ -130,6 +134,9 @@ go run ./cmd/crashtest
 
 # integration tests start their own PostgreSQL
 go test ./...
+
+# the starter, including a test against the real gateway
+cd spring-boot-starter && mvn verify
 ```
 
 ## Admin API
