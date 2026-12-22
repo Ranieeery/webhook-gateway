@@ -52,5 +52,10 @@ func main() {
 		defer mu.Unlock()
 		clear(accepted)
 	})
+	// Stands in for Discord, so that alert notifications can be tried without an account.
+	http.HandleFunc("POST /alerts", func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		log.Printf("alert notification: %s", body)
+	})
 	log.Fatal(http.ListenAndServe(":9090", nil))
 }

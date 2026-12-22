@@ -45,6 +45,11 @@ var (
 		Name: "gateway_deliveries_pending",
 		Help: "Pending deliveries in the database, shared by every instance.",
 	})
+	// Unlike the rate of failures, it keeps growing while retries are hours apart.
+	OldestPending = factory.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "gateway_destination_oldest_pending_seconds",
+		Help: "How long the oldest undelivered event of each active destination has waited.",
+	}, []string{"destination", "source"})
 )
 
 func init() {

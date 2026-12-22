@@ -510,6 +510,39 @@ func TestPausedDestinationKeepsEvents(t *testing.T) {
 	g.waitStatus(a.EventID, "delivered")
 }
 
+func TestBacklogShowsWhichDestinationIsWaiting(t *testing.T) {
+	g := start(t)
+	waiting, idle := g.source(), g.source()
+	stuck := g.destination(waiting, "http://127.0.0.1:1", nil)
+	g.destination(idle, "http://127.0.0.1:1", nil)
+	g.send(waiting, "evt-1", "{}")
+	time.Sleep(50 * time.Millisecond)
+	g.send(waiting, "evt-2", "{}")
+
+	measure := func() map[uuid.UUID]store.Backlog {
+		all, err := g.db.Backlogs(t.Context())
+		must(t, err)
+		byID := map[uuid.UUID]store.Backlog{}
+		for _, b := range all {
+			byID[b.DestinationID] = b
+		}
+		return byID
+	}
+	got := measure()
+	if b := got[stuck.ID]; len(got) != 2 || b.Pending != 2 || b.OldestSeconds < 0.05 || b.OldestSeconds > 10 {
+		t.Fatalf("got %+v", got)
+	}
+	for id, b := range got {
+		if id != stuck.ID && (b.Pending != 0 || b.OldestSeconds != 0) {
+			t.Fatalf("idle destination: %+v", b)
+		}
+	}
+	g.call("PATCH", "/v1/destinations/"+stuck.ID.String(), map[string]any{"enabled": false}, nil)
+	if b := measure()[stuck.ID]; b.Pending != 2 || b.OldestSeconds != 0 {
+		t.Fatalf("a paused destination must not look late: %+v", b)
+	}
+}
+
 func TestRefusesPrivateAddressesAndRedirects(t *testing.T) {
 	g := start(t)
 	var calls atomic.Int32

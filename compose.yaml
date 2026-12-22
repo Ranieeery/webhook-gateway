@@ -62,11 +62,14 @@ services:
     depends_on:
       prometheus: { condition: service_healthy }
     environment: # read only and without login, since it is reachable only from this machine
+      GF_SERVER_ROOT_URL: http://localhost:3030 # used by the links in notifications
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # Set it in .env to be notified on Discord. By default, alerts go to the log of the sink.
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-http://sink:9090/alerts}
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gateway.json
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro

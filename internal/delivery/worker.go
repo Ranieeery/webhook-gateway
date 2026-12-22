@@ -225,8 +225,13 @@ func (w *Worker) finish(ctx context.Context, j store.Job, r store.Result, leaseE
 
 func (w *Worker) reportBacklog(ctx context.Context) {
 	for ctx.Err() == nil {
-		if n, err := w.store.Backlog(ctx); err == nil {
-			metrics.Backlog.Set(float64(n))
+		if backlogs, err := w.store.Backlogs(ctx); err == nil {
+			var total int64
+			for _, b := range backlogs {
+				total += b.Pending
+				metrics.OldestPending.WithLabelValues(b.DestinationID.String(), b.Source).Set(b.OldestSeconds)
+			}
+			metrics.Backlog.Set(float64(total))
 		} else if !errors.Is(err, context.Canceled) {
 			slog.Warn("could not measure the backlog", "error", err)
 		}

@@ -1,0 +1,111 @@
+apiVersion: 1
+
+contactPoints:
+  - name: discord
+    receivers:
+      - uid: discord
+        type: discord
+        settings:
+          url: $DISCORD_WEBHOOK_URL
+
+policies:
+  - receiver: discord
+    group_by: [alertname]
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 4h
+
+groups:
+  - name: gateway
+    folder: Webhook gateway
+    interval: 10s
+    rules:
+      - uid: destination-late
+        title: Destination not receiving events
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: >-
+            An event from "{{ $labels.source }}" has waited {{ humanizeDuration $values.A.Value }}
+          description: >-
+            Destination {{ $labels.destination }} is failing or too slow. The gateway keeps trying, so nothing is lost yet. The last errors are in GET /v1/events?status=pending and then GET /v1/events/{id}.
+          __dashboardUid__: webhook-gateway
+          __panelId__: "6"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: max by (destination, source) (gateway_destination_oldest_pending_seconds)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [120] }
+
+      - uid: deliveries-gave-up
+        title: Deliveries gave up
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: >-
+            Deliveries ran out of attempts in the last hour
+          description: >-
+            They will not be sent again by themselves. Fix the destination, then use POST /v1/destinations/{id}/replay-dead.
+          __dashboardUid__: webhook-gateway
+          __panelId__: "11"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: sum(increase(gateway_delivery_attempts_total{status="dead"}[1h]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      - uid: gateway-down
+        title: Gateway is down
+        condition: B
+        for: 30s
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: >-
+            Prometheus cannot reach the gateway
+          description: >-
+            Webhooks may be failing. Providers send them again, but only for a limited time.
+          __dashboardUid__: webhook-gateway
+          __panelId__: "14"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: up{job="gateway"}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }

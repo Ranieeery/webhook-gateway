@@ -446,10 +446,25 @@ func (s *Store) ReplayDead(ctx context.Context, destinationID uuid.UUID) (int64,
 	return tag.RowsAffected(), err
 }
 
-// Backlog counts the pending deliveries, including the ones waiting for a retry.
-func (s *Store) Backlog(ctx context.Context) (n int64, err error) {
-	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM deliveries WHERE status = 'pending'`).Scan(&n)
-	return n, err
+type Backlog struct {
+	DestinationID uuid.UUID
+	Source        string
+	Pending       int64
+	OldestSeconds float64 // zero when nothing is pending or the destination is paused
+}
+
+// Backlogs measures the pending deliveries of every destination, including the ones
+// waiting for a retry. Delivery IDs are UUIDv7, so they tell when each one was created.
+func (s *Store) Backlogs(ctx context.Context) ([]Backlog, error) {
+	return all[Backlog](s.pool.Query(ctx, `
+		SELECT dst.id AS destination_id, src.name AS source, coalesce(p.pending, 0) AS pending,
+			CASE WHEN dst.enabled THEN coalesce(extract(epoch FROM now() - p.oldest), 0) ELSE 0 END::float8 AS oldest_seconds
+		FROM destinations dst
+		JOIN sources src ON src.id = dst.source_id
+		LEFT JOIN (
+			SELECT destination_id, count(*) AS pending, min(uuid_extract_timestamp(id)) AS oldest
+			FROM deliveries WHERE status = 'pending' GROUP BY destination_id
+		) p ON p.destination_id = dst.id`))
 }
 
 func all[T any](rows pgx.Rows, err error) ([]T, error) {

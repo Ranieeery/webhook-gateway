@@ -146,16 +146,30 @@ cd spring-boot-starter && mvn verify
 docker compose --profile monitoring up -d --build --wait
 ```
 
-Open <http://localhost:3030>. The data source and the dashboard are loaded from
-[`monitoring/`](monitoring), with nothing to configure by hand. After editing the dashboard
-file, run `docker compose restart grafana`.
+Open <http://localhost:3030>. The data source, the dashboard and the alerts are loaded from
+[`monitoring/`](monitoring), with nothing to configure by hand. After editing those files, run
+`docker compose restart grafana`.
 
-![Dashboard during six minutes of uneven traffic, with one slow and one failing destination](docs/dashboard.png)
+| Alert | Fires when |
+|---|---|
+| Destination not receiving events | Its oldest event has waited for more than 2 minutes, for 1 minute |
+| Deliveries gave up | Some delivery ran out of attempts in the last hour |
+| Gateway is down | Prometheus cannot reach it for 30 seconds |
 
-The picture shows six minutes of uneven traffic, up to 2,200 requests/s. One destination was
-too slow for its load and built a queue of about 1,400 deliveries, while the others kept
-receiving events as they arrived. Another one failed half of its requests, which caused the
-retries. The measurements in [Results](#results) were taken without the monitoring stack.
+The first one looks at the waiting time instead of the failure rate. Retries end up hours
+apart, so a failure rate would drop to zero while the destination is still down.
+
+To be notified on Discord, put `DISCORD_WEBHOOK_URL=<your webhook>` in a `.env` file. Without
+it, notifications go to the log of the fake destination: `docker compose logs sink`.
+
+![Dashboard during six minutes of uneven traffic, with a slow, a failing and an unavailable destination](docs/dashboard.png)
+
+The picture shows six minutes of uneven traffic, up to 2,200 requests/s, with three troubled
+destinations. `demo-down` was offline for 4 minutes: the dashed lines mark its alert becoming
+pending, firing and resolving by itself after it came back. `demo-slow` was too slow for its
+load and built a queue of about 1,500 deliveries, while the main one kept receiving events as
+they arrived. `demo-flaky` failed half of its requests and allowed only 3 attempts, hence the
+deliveries that gave up. The measurements in [Results](#results) were taken without the monitoring stack.
 
 ## Admin API
 
