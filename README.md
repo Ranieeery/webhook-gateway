@@ -86,7 +86,8 @@ One binary runs both roles, or each one alone with `ROLE=api` and `ROLE=worker`.
 
 Mercado Pago does not sign the body, only the resource ID. Treat its events as a hint and
 read the payment from its API before acting. The formats come from the official documentation
-and SDKs, and are tested with generated signatures, not yet with real provider traffic.
+and SDKs. Stripe was also tried with [real test-mode webhooks](#results); Mercado Pago and
+Asaas were only tested with generated signatures.
 
 **Retries.** Anything other than a 2xx is retried with exponential backoff and jitter: 5 s,
 10 s, 20 s and so on, up to one every 6 hours. By default there are 28 attempts over about
@@ -126,6 +127,12 @@ running on the same machine and about 800,000 events already stored, one spike h
 **Failure test.** While 200 events/s arrived and 10% of the deliveries failed on purpose, the
 gateway and then PostgreSQL were killed with `SIGKILL`. Of 5,914 acknowledged events, **none
 was lost** and 4 were delivered twice.
+
+**Stripe test.** The Stripe CLI forwarded 18 events from a test account: approved, declined and
+refunded payments. All were accepted and delivered, 4 of them after the destination had been
+down. An event resent by Stripe was recognized and not delivered again. Requests with an edited
+amount, no signature, the signature of another event or a signature older than 5 minutes got
+a `401`.
 
 ### What it took to reach 3,500 requests/s
 
