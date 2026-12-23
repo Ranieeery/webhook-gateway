@@ -16,6 +16,12 @@ const MaxDeliveryTimeout = 30 * time.Second
 
 const maxBodyLimit = 10 << 20
 
+// Defaults of compose.yaml. They are public, so they protect nothing.
+const (
+	exampleMasterKey  = "development-key-not-for-product."
+	exampleAdminToken = "development-admin-token"
+)
+
 type Config struct {
 	DatabaseURL string
 	DBMaxConns  int
@@ -38,6 +44,18 @@ type Config struct {
 
 func (c Config) RunsAPI() bool    { return c.Role == "all" || c.Role == "api" }
 func (c Config) RunsWorker() bool { return c.Role == "all" || c.Role == "worker" }
+
+// PublicExamples names the settings that still hold the example values of the repository.
+func (c Config) PublicExamples() []string {
+	var names []string
+	if string(c.MasterKey) == exampleMasterKey {
+		names = append(names, "MASTER_KEY")
+	}
+	if c.AdminToken == exampleAdminToken {
+		names = append(names, "ADMIN_TOKEN")
+	}
+	return names
+}
 
 // Load reads the environment and reports every invalid setting at once.
 func Load() (Config, error) {

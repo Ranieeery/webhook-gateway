@@ -25,8 +25,9 @@ services:
       postgres: { condition: service_healthy }
     environment:
       DATABASE_URL: postgres://gateway:gateway@postgres:5432/gateway?sslmode=disable
-      MASTER_KEY: ZGV2ZWxvcG1lbnQta2V5LW5vdC1mb3ItcHJvZHVjdC4=
-      ADMIN_TOKEN: development-admin-token
+      # Public example values. Set your own in .env before storing real secrets.
+      MASTER_KEY: ${MASTER_KEY:-ZGV2ZWxvcG1lbnQta2V5LW5vdC1mb3ItcHJvZHVjdC4=}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-development-admin-token}
       ALLOW_PRIVATE_DESTINATIONS: "true" # the sink lives in the private network
       LEASE: 35s
       DB_MAX_CONNS: ${DB_MAX_CONNS:-20}
@@ -42,6 +43,8 @@ services:
   k6:
     image: grafana/k6:2.4.0
     profiles: [load]
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-development-admin-token}
     volumes: ["./load:/load:ro"]
     cpus: 2
 

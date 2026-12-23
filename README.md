@@ -46,6 +46,20 @@ curl -s -H "$AUTH" localhost:8081/v1/destinations -d '{"source_id": "<source id>
 Point the provider to `/in/<source id>` on port 8080. The destination response has the secret
 that your service uses to verify deliveries, shown only once.
 
+### Before using real secrets
+
+`compose.yaml` comes with an example `MASTER_KEY` and `ADMIN_TOKEN`. Both are public, and the
+gateway logs a warning while it uses them. Generate your own before the first start:
+
+```sh
+echo "MASTER_KEY=$(openssl rand -base64 32)" >> .env
+echo "ADMIN_TOKEN=$(openssl rand -hex 24)" >> .env
+```
+
+Git ignores `.env`. Keep a copy of the key: secrets already stored cannot be read with another
+one. The rest of `compose.yaml` is also meant for local use: it has a fixed database password
+and accepts private destinations.
+
 ## How it works
 
 ```mermaid
@@ -131,6 +145,7 @@ because delivery stopped starving and began to compete for the same CPUs.
 docker compose run --rm k6 run -e PROFILE=spike /load/webhooks.js
 
 # kills the gateway and PostgreSQL while sending events, then compares both sides
+# (with your own token: go run ./cmd/crashtest -token <ADMIN_TOKEN>)
 go run ./cmd/crashtest
 
 # integration tests start their own PostgreSQL

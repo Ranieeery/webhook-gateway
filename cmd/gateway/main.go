@@ -40,6 +40,9 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	if names := cfg.PublicExamples(); len(names) > 0 {
+		slog.Warn("using public example values, do not store real secrets", "settings", names)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
