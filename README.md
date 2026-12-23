@@ -119,6 +119,10 @@ Every request that was sent got a `200`, and every accepted event was delivered.
 between the runs shows that 3,500/s is close to the limit of this machine, which also runs
 the load generator.
 
+These runs started with an empty database and no monitoring. With Prometheus and Grafana
+running on the same machine and about 800,000 events already stored, one spike had a p99 of
+445 ms and 7,282 requests not sent (6%).
+
 **Failure test.** While 200 events/s arrived and 10% of the deliveries failed on purpose, the
 gateway and then PostgreSQL were killed with `SIGKILL`. Of 5,914 acknowledged events, **none
 was lost** and 4 were delivered twice.
