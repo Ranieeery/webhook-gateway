@@ -209,3 +209,7 @@ The remaining ones are in [`config.go`](internal/config/config.go).
 - Order is not guaranteed.
 - The master key cannot be rotated yet.
 - Four or more slow destinations together can still fill a worker.
+
+## License
+
+[MIT](LICENSE)
