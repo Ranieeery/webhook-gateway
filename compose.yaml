@@ -1,6 +1,6 @@
 # Local environment for development and load tests. The keys below are public examples:
 # never reuse them. CPU limits keep the load results comparable between runs.
-name: gateway
+name: webhook-gateway
 
 services:
   postgres:

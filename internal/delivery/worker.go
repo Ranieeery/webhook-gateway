@@ -15,10 +15,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/Ranieeery/gateway/internal/metrics"
-	"github.com/Ranieeery/gateway/internal/secretbox"
-	"github.com/Ranieeery/gateway/internal/stdwebhook"
-	"github.com/Ranieeery/gateway/internal/store"
+	"github.com/Ranieeery/webhook-gateway/internal/metrics"
+	"github.com/Ranieeery/webhook-gateway/internal/secretbox"
+	"github.com/Ranieeery/webhook-gateway/internal/stdwebhook"
+	"github.com/Ranieeery/webhook-gateway/internal/store"
 )
 
 const (

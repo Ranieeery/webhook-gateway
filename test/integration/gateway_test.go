@@ -23,12 +23,12 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"github.com/Ranieeery/gateway/internal/admin"
-	"github.com/Ranieeery/gateway/internal/delivery"
-	"github.com/Ranieeery/gateway/internal/ingest"
-	"github.com/Ranieeery/gateway/internal/secretbox"
-	"github.com/Ranieeery/gateway/internal/stdwebhook"
-	"github.com/Ranieeery/gateway/internal/store"
+	"github.com/Ranieeery/webhook-gateway/internal/admin"
+	"github.com/Ranieeery/webhook-gateway/internal/delivery"
+	"github.com/Ranieeery/webhook-gateway/internal/ingest"
+	"github.com/Ranieeery/webhook-gateway/internal/secretbox"
+	"github.com/Ranieeery/webhook-gateway/internal/stdwebhook"
+	"github.com/Ranieeery/webhook-gateway/internal/store"
 )
 
 const token = "integration-test-token"

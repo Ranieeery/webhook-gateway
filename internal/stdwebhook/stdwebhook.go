@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Ranieeery/gateway/internal/secretbox"
+	"github.com/Ranieeery/webhook-gateway/internal/secretbox"
 )
 
 const (

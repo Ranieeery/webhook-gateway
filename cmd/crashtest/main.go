@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Ranieeery/gateway/internal/stdwebhook"
+	"github.com/Ranieeery/webhook-gateway/internal/stdwebhook"
 )
 
 const (

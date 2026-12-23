@@ -15,12 +15,12 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Ranieeery/gateway/internal/admin"
-	"github.com/Ranieeery/gateway/internal/config"
-	"github.com/Ranieeery/gateway/internal/delivery"
-	"github.com/Ranieeery/gateway/internal/ingest"
-	"github.com/Ranieeery/gateway/internal/secretbox"
-	"github.com/Ranieeery/gateway/internal/store"
+	"github.com/Ranieeery/webhook-gateway/internal/admin"
+	"github.com/Ranieeery/webhook-gateway/internal/config"
+	"github.com/Ranieeery/webhook-gateway/internal/delivery"
+	"github.com/Ranieeery/webhook-gateway/internal/ingest"
+	"github.com/Ranieeery/webhook-gateway/internal/secretbox"
+	"github.com/Ranieeery/webhook-gateway/internal/store"
 )
 
 func main() {

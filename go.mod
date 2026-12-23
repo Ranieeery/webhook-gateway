@@ -1,4 +1,4 @@
-module github.com/Ranieeery/gateway
+module github.com/Ranieeery/webhook-gateway
 
 go 1.27.5
 

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ranieeery/gateway/internal/stdwebhook"
+	"github.com/Ranieeery/webhook-gateway/internal/stdwebhook"
 )
 
 var now = time.Unix(1_800_000_000, 0)
